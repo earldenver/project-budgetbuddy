@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "177473119263",
+    "firebase_url": "https://budgetbuddy-1fd49-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "budgetbuddy-1fd49",
+    "storage_bucket": "budgetbuddy-1fd49.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:177473119263:android:2068a89655f1306197a12a",
+        "android_client_info": {
+          "package_name": "com.example.budgetbuddy"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyByHJrBNd3k7nNKqvHjAdn7j7EPLG-07Rc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
