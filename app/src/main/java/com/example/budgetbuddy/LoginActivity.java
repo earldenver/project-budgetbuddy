@@ -3,66 +3,87 @@ package com.example.budgetbuddy;
 import android.content.Intent;
 import android.os.Bundle;
 import android.text.TextUtils;
+import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
 
 public class LoginActivity extends AppCompatActivity {
-    private FirebaseAuth mAuth;
-    private EditText etEmail, etPassword;
+
+    private EditText inputEmail, inputPassword;
     private Button btnLogin;
-    private TextView linkSignup, linkForgot;
+    private TextView textRegister;
+    private ProgressBar progressBar;
+    private FirebaseAuth mAuth;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_login); // matches your layout
+        setContentView(R.layout.activity_login);
 
         mAuth = FirebaseAuth.getInstance();
-        etEmail = findViewById(R.id.loginEmail);
-        etPassword = findViewById(R.id.loginPassword);
+
+        // Check if user is already logged in
+        FirebaseUser currentUser = mAuth.getCurrentUser();
+        if (currentUser != null) {
+            startActivity(new Intent(LoginActivity.this, MainActivity.class));
+            finish();
+            return;
+        }
+
+        inputEmail = findViewById(R.id.inputEmail);
+        inputPassword = findViewById(R.id.inputPassword);
         btnLogin = findViewById(R.id.btnLogin);
-        linkSignup = findViewById(R.id.linkSignup);
-        linkForgot = findViewById(R.id.linkForgot);
+        textRegister = findViewById(R.id.textRegister);
+        progressBar = findViewById(R.id.progressBar);
 
-        btnLogin.setOnClickListener(v -> {
-            String email = etEmail.getText().toString().trim();
-            String pw = etPassword.getText().toString().trim();
-            if (TextUtils.isEmpty(email)) { etEmail.setError("Email required"); return; }
-            if (TextUtils.isEmpty(pw)) { etPassword.setError("Password required"); return; }
+        btnLogin.setOnClickListener(v -> loginUser());
 
-            mAuth.signInWithEmailAndPassword(email, pw).addOnCompleteListener(task -> {
-                if (task.isSuccessful()) {
-                    startActivity(new Intent(LoginActivity.this, MainActivity.class));
-                    finish();
-                } else {
-                    Toast.makeText(LoginActivity.this, "Login failed: " + task.getException().getMessage(), Toast.LENGTH_LONG).show();
-                }
-            });
-        });
-
-        linkSignup.setOnClickListener(v -> startActivity(new Intent(LoginActivity.this, SignupActivity.class)));
-        linkForgot.setOnClickListener(v -> {
-            String email = etEmail.getText().toString().trim();
-            if (TextUtils.isEmpty(email)) { Toast.makeText(this, "Enter email to reset", Toast.LENGTH_SHORT).show(); return; }
-            mAuth.sendPasswordResetEmail(email).addOnCompleteListener(t -> {
-                if (t.isSuccessful()) Toast.makeText(this, "Reset email sent", Toast.LENGTH_SHORT).show();
-                else Toast.makeText(this, "Failed: " + t.getException().getMessage(), Toast.LENGTH_LONG).show();
-            });
+        textRegister.setOnClickListener(v -> {
+            startActivity(new Intent(LoginActivity.this, RegisterActivity.class));
         });
     }
 
-    @Override
-    protected void onStart() {
-        super.onStart();
-        if (FirebaseAuth.getInstance().getCurrentUser() != null) {
-            startActivity(new Intent(this, MainActivity.class));
-            finish();
+    private void loginUser() {
+        String email = inputEmail.getText().toString().trim();
+        String password = inputPassword.getText().toString().trim();
+
+        if (TextUtils.isEmpty(email)) {
+            inputEmail.setError("Email is required");
+            inputEmail.requestFocus();
+            return;
         }
+
+        if (TextUtils.isEmpty(password)) {
+            inputPassword.setError("Password is required");
+            inputPassword.requestFocus();
+            return;
+        }
+
+        progressBar.setVisibility(View.VISIBLE);
+        btnLogin.setEnabled(false);
+
+        mAuth.signInWithEmailAndPassword(email, password)
+                .addOnCompleteListener(this, task -> {
+                    progressBar.setVisibility(View.GONE);
+                    btnLogin.setEnabled(true);
+
+                    if (task.isSuccessful()) {
+                        Toast.makeText(LoginActivity.this, "Login successful!", Toast.LENGTH_SHORT).show();
+                        startActivity(new Intent(LoginActivity.this, MainActivity.class));
+                        finish();
+                    } else {
+                        Toast.makeText(LoginActivity.this, "Authentication failed: " +
+                                        (task.getException() != null ? task.getException().getMessage() : "Unknown error"),
+                                Toast.LENGTH_LONG).show();
+                    }
+                });
     }
 }

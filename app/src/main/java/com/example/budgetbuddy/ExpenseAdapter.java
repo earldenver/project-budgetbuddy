@@ -3,11 +3,14 @@ package com.example.budgetbuddy;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Color;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.TextView;
+
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -39,10 +42,19 @@ public class ExpenseAdapter extends RecyclerView.Adapter<ExpenseAdapter.ViewHold
         Expense e = expenses.get(position);
         holder.title.setText(e.getTitle());
         holder.category.setText(e.getCategory());
-        holder.date.setText(e.getDate());
 
         NumberFormat pesoFormat = NumberFormat.getCurrencyInstance(new Locale("en", "PH"));
-        holder.amount.setText(pesoFormat.format(e.getAmount()));
+        String amountText = pesoFormat.format(e.getAmount());
+
+        if (Expense.TYPE_INCOME.equals(e.getType())) {
+            holder.amount.setText("+" + amountText);
+            holder.amount.setTextColor(Color.parseColor("#4CAF50"));
+        } else {
+            holder.amount.setText("-" + amountText);
+            holder.amount.setTextColor(Color.parseColor("#F44336"));
+        }
+
+        setCategoryIcon(holder, e.getCategory());
 
         holder.editBtn.setOnClickListener(v -> {
             Intent intent = new Intent(context, ExpenseFormActivity.class);
@@ -52,7 +64,9 @@ public class ExpenseAdapter extends RecyclerView.Adapter<ExpenseAdapter.ViewHold
             intent.putExtra("amount", e.getAmount());
             intent.putExtra("category", e.getCategory());
             intent.putExtra("date", e.getDate());
-            intent.putExtra("notes", e.getNotes());
+            intent.putExtra("notes", e.getNotes() != null ? e.getNotes() : "");
+            intent.putExtra("type", e.getType() != null ? e.getType() : Expense.TYPE_EXPENSE);
+            intent.putExtra("account", e.getAccount() != null ? e.getAccount() : "Cash");
             context.startActivity(intent);
         });
 
@@ -72,23 +86,55 @@ public class ExpenseAdapter extends RecyclerView.Adapter<ExpenseAdapter.ViewHold
         });
     }
 
+    private void setCategoryIcon(ViewHolder holder, String category) {
+        int iconRes = android.R.drawable.ic_menu_compass;
+        int colorRes = Color.parseColor("#FF9800");
+
+        if (category != null) {
+            String cat = category.toLowerCase();
+            if (cat.contains("food") || cat.contains("dining") || cat.contains("groceries") || cat.contains("dinner")) {
+                iconRes = android.R.drawable.ic_menu_myplaces;
+                colorRes = Color.parseColor("#FF5722");
+            } else if (cat.contains("transport") || cat.contains("bus") || cat.contains("taxi")) {
+                iconRes = android.R.drawable.ic_menu_directions;
+                colorRes = Color.parseColor("#2196F3");
+            } else if (cat.contains("bills") || cat.contains("utilities") || cat.contains("credit")) {
+                iconRes = android.R.drawable.ic_menu_agenda;
+                colorRes = Color.parseColor("#9C27B0");
+            } else if (cat.contains("entertainment") || cat.contains("movie") || cat.contains("fun")) {
+                iconRes = android.R.drawable.ic_menu_camera;
+                colorRes = Color.parseColor("#4CAF50");
+            } else if (cat.contains("shopping")) {
+                iconRes = android.R.drawable.ic_menu_view;
+                colorRes = Color.parseColor("#FF9800");
+            }
+        }
+
+        holder.iconView.setBackgroundColor(colorRes);
+        holder.iconImage.setImageResource(iconRes);
+        holder.iconImage.setColorFilter(Color.WHITE);
+    }
+
     @Override
     public int getItemCount() {
         return expenses == null ? 0 : expenses.size();
     }
 
     public static class ViewHolder extends RecyclerView.ViewHolder {
-        TextView title, amount, category, date;
+        TextView title, amount, category;
         ImageButton editBtn, deleteBtn;
+        View iconView;
+        ImageView iconImage;
 
         public ViewHolder(@NonNull View itemView) {
             super(itemView);
             title = itemView.findViewById(R.id.expTitle);
             amount = itemView.findViewById(R.id.expAmount);
             category = itemView.findViewById(R.id.expCategory);
-            date = itemView.findViewById(R.id.expDate);
             editBtn = itemView.findViewById(R.id.btnEdit);
             deleteBtn = itemView.findViewById(R.id.btnDelete);
+            iconView = itemView.findViewById(R.id.iconCategory);
+            iconImage = itemView.findViewById(R.id.imgCategoryIcon);
         }
     }
 }

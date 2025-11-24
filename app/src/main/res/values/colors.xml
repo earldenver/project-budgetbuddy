@@ -2,4 +2,11 @@
 <resources>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <color name="brand_primary">#5A67D8</color>
+    <color name="brand_secondary">#7FC8F8</color>
+    <color name="brand_accent">#F6AD55</color>
+    <color name="brand_surface">#F4F6FB</color>
+    <color name="brand_on_primary">#FFFFFFFF</color>
+    <color name="income_green">#4CAF50</color>
+    <color name="expense_red">#F44336</color>
 </resources>
