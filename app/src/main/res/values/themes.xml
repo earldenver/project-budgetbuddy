@@ -9,7 +9,6 @@
     </style>
 
     <style name="Theme.BudgetBuddy" parent="Base.Theme.BudgetBuddy" />
-
     <!-- Splash Screen Theme - Full screen, no action bar -->
     <style name="Theme.BudgetBuddy.NoActionBar" parent="Theme.BudgetBuddy">
         <item name="windowActionBar">false</item>
