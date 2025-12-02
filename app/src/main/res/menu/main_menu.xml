@@ -3,14 +3,21 @@
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <item
-        android:id="@+id/action_budgets"
-        android:icon="@android:drawable/ic_menu_edit"
-        android:title="Budgets"
+        android:id="@+id/menu_budget"
+        android:icon="@android:drawable/ic_menu_manage"
+        android:title="Budget"
         app:showAsAction="ifRoom" />
 
     <item
-        android:id="@+id/action_statistics"
-        android:icon="@android:drawable/ic_menu_sort_by_size"
+        android:id="@+id/menu_stats"
+        android:icon="@android:drawable/ic_menu_info_details"
         android:title="Statistics"
         app:showAsAction="ifRoom" />
+
+    <item
+        android:id="@+id/menu_logout"
+        android:icon="@android:drawable/ic_lock_power_off"
+        android:title="Logout"
+        app:showAsAction="never" />
+
 </menu>

@@ -7,7 +7,6 @@ import android.util.Patterns;
 import android.view.View;
 import android.widget.Toast;
 
-import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.example.budgetbuddy.databinding.ActivityRegisterBinding;
@@ -25,89 +24,120 @@ public class RegisterActivity extends AppCompatActivity {
     private DatabaseReference usersRef;
 
     @Override
-    protected void onCreate(@Nullable Bundle savedInstanceState) {
+    protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         binding = ActivityRegisterBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
 
+        firebaseAuth = FirebaseAuth.getInstance();
+        usersRef = FirebaseDatabase.getInstance().getReference("users");
+
+        // Setup toolbar
         setSupportActionBar(binding.toolbar);
         if (getSupportActionBar() != null) {
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+            getSupportActionBar().setTitle("Create Account");
         }
-        binding.toolbar.setNavigationOnClickListener(v -> onBackPressed());
-
-        firebaseAuth = FirebaseAuth.getInstance();
-        usersRef = FirebaseDatabase.getInstance().getReference("users");
 
         binding.buttonRegister.setOnClickListener(v -> attemptRegister());
     }
 
     private void attemptRegister() {
-        clearErrors();
-        String name = getValue(binding.inputFullName.getText());
-        String email = getValue(binding.inputEmail.getText());
-        String password = getValue(binding.inputPassword.getText());
-        String confirmPassword = getValue(binding.inputConfirmPassword.getText());
+        String name = binding.inputFullName.getText() != null ? binding.inputFullName.getText().toString().trim() : "";
+        String email = binding.inputEmail.getText() != null ? binding.inputEmail.getText().toString().trim() : "";
+        String password = binding.inputPassword.getText() != null ? binding.inputPassword.getText().toString().trim() : "";
+        String confirmPassword = binding.inputConfirmPassword.getText() != null ? binding.inputConfirmPassword.getText().toString().trim() : "";
+
+        // Reset errors
+        binding.inputFullName.setError(null);
+        binding.inputEmail.setError(null);
+        binding.inputPassword.setError(null);
+        binding.inputConfirmPassword.setError(null);
+
+        // Validation
+        boolean hasError = false;
 
         if (TextUtils.isEmpty(name)) {
-            binding.inputLayoutFullName.setError(getString(R.string.error_name));
-            return;
+            binding.inputFullName.setError("Name is required");
+            binding.inputFullName.requestFocus();
+            hasError = true;
         }
-        if (!isValidEmail(email)) {
-            binding.inputLayoutEmail.setError(getString(R.string.error_email));
-            return;
+
+        if (TextUtils.isEmpty(email)) {
+            binding.inputEmail.setError("Email is required");
+            if (!hasError) binding.inputEmail.requestFocus();
+            hasError = true;
+        } else if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+            binding.inputEmail.setError("Enter a valid email");
+            if (!hasError) binding.inputEmail.requestFocus();
+            hasError = true;
         }
-        if (TextUtils.isEmpty(password) || password.length() < 6) {
-            binding.inputLayoutPassword.setError(getString(R.string.error_password_length));
-            return;
+
+        if (TextUtils.isEmpty(password)) {
+            binding.inputPassword.setError("Password is required");
+            if (!hasError) binding.inputPassword.requestFocus();
+            hasError = true;
+        } else if (password.length() < 6) {
+            binding.inputPassword.setError("Password must be at least 6 characters");
+            if (!hasError) binding.inputPassword.requestFocus();
+            hasError = true;
         }
-        if (!password.equals(confirmPassword)) {
-            binding.inputLayoutConfirmPassword.setError(getString(R.string.error_password_mismatch));
+
+        if (TextUtils.isEmpty(confirmPassword)) {
+            binding.inputConfirmPassword.setError("Confirm your password");
+            if (!hasError) binding.inputConfirmPassword.requestFocus();
+            hasError = true;
+        } else if (!password.equals(confirmPassword)) {
+            binding.inputConfirmPassword.setError("Passwords do not match");
+            if (!hasError) binding.inputConfirmPassword.requestFocus();
+            hasError = true;
+        }
+
+        if (hasError) {
             return;
         }
 
-        setLoading(true);
+        // Show progress
+        binding.progressBar.setVisibility(View.VISIBLE);
+        binding.buttonRegister.setEnabled(false);
+
+        // Create user account
         firebaseAuth.createUserWithEmailAndPassword(email, password)
                 .addOnCompleteListener(task -> {
-                    if (task.isSuccessful() && firebaseAuth.getCurrentUser() != null) {
-                        Map<String, Object> profile = new HashMap<>();
-                        profile.put("displayName", name);
-                        profile.put("email", email);
-                        usersRef.child(firebaseAuth.getCurrentUser().getUid())
-                                .child("profile")
-                                .setValue(profile);
+                    binding.progressBar.setVisibility(View.GONE);
+                    binding.buttonRegister.setEnabled(true);
 
-                        Toast.makeText(this, R.string.message_account_created, Toast.LENGTH_SHORT).show();
-                        startActivity(new Intent(this, MainActivity.class));
-                        finishAffinity();
+                    if (task.isSuccessful()) {
+                        // Save user profile to database
+                        String uid = firebaseAuth.getCurrentUser().getUid();
+                        Map<String, Object> profile = new HashMap<>();
+                        profile.put("name", name);
+                        profile.put("email", email);
+
+                        usersRef.child(uid).child("profile").setValue(profile)
+                                .addOnSuccessListener(aVoid -> {
+                                    Toast.makeText(this, "Account created! Please login.", Toast.LENGTH_SHORT).show();
+                                    // Sign out and redirect to login
+                                    firebaseAuth.signOut();
+                                    startActivity(new Intent(this, LoginActivity.class));
+                                    finish();
+                                })
+                                .addOnFailureListener(e -> {
+                                    Toast.makeText(this, "Failed to save profile: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                                });
                     } else {
-                        setLoading(false);
-                        Toast.makeText(this,
-                                task.getException() != null
-                                        ? task.getException().getMessage()
-                                        : getString(R.string.error_auth_generic),
-                                Toast.LENGTH_LONG).show();
+                        String errorMessage = "Registration failed";
+                        if (task.getException() != null) {
+                            errorMessage = task.getException().getMessage();
+                        }
+                        Toast.makeText(this, errorMessage, Toast.LENGTH_LONG).show();
                     }
                 });
     }
 
-    private void setLoading(boolean loading) {
-        binding.buttonRegister.setEnabled(!loading);
-        binding.progressBar.setVisibility(loading ? View.VISIBLE : View.GONE);
-    }
-
-    private void clearErrors() {
-        binding.inputLayoutFullName.setError(null);
-        binding.inputLayoutEmail.setError(null);
-        binding.inputLayoutPassword.setError(null);
-        binding.inputLayoutConfirmPassword.setError(null);
-    }
-
-    private boolean isValidEmail(@Nullable String email) {
-        return !TextUtils.isEmpty(email) && Patterns.EMAIL_ADDRESS.matcher(email).matches();
-    }
-
-    private String getValue(@Nullable CharSequence text) {
-        return text == null ? "" : text.toString().trim();
+    @Override
+    public boolean onSupportNavigateUp() {
+        finish();
+        return true;
     }
 }

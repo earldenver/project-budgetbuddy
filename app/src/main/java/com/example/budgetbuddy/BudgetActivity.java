@@ -54,6 +54,7 @@ public class BudgetActivity extends AppCompatActivity {
         setSupportActionBar(binding.toolbar);
         if (getSupportActionBar() != null) {
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+            getSupportActionBar().setDisplayShowHomeEnabled(true);
             getSupportActionBar().setTitle("Budget Management");
         }
 
@@ -78,9 +79,10 @@ public class BudgetActivity extends AppCompatActivity {
         binding.recyclerBudgets.setLayoutManager(new LinearLayoutManager(this));
         binding.recyclerBudgets.setAdapter(adapter);
 
-        binding.fabAddBudget.setOnClickListener(v -> showAddBudgetDialog());
+        binding.fabAddBudget.setOnClickListener(v -> showAddBudgetDialog(null));
 
         adapter.setDeleteListener(this::deleteBudget);
+        adapter.setEditListener(this::showAddBudgetDialog);
 
         loadData();
     }
@@ -96,16 +98,21 @@ public class BudgetActivity extends AppCompatActivity {
     @Override
     public boolean onOptionsItemSelected(@NonNull MenuItem item) {
         if (item.getItemId() == android.R.id.home) {
-            finish();
+            onBackPressed();
             return true;
         }
         return super.onOptionsItemSelected(item);
     }
 
+    @Override
+    public void onBackPressed() {
+        super.onBackPressed();
+        finish();
+    }
+
     private void loadData() {
         binding.progressBar.setVisibility(View.VISIBLE);
 
-        // Load budgets
         budgetListener = new ValueEventListener() {
             @Override
             public void onDataChange(@NonNull DataSnapshot snapshot) {
@@ -150,7 +157,6 @@ public class BudgetActivity extends AppCompatActivity {
                                         Calendar expenseCal = Calendar.getInstance();
                                         expenseCal.setTime(expenseDate);
 
-                                        // Only count expenses from this month
                                         if (now.get(Calendar.MONTH) == expenseCal.get(Calendar.MONTH) &&
                                                 now.get(Calendar.YEAR) == expenseCal.get(Calendar.YEAR)) {
                                             String category = expense.getCategory();
@@ -210,48 +216,88 @@ public class BudgetActivity extends AppCompatActivity {
         binding.textEmptyState.setVisibility(budgets.isEmpty() ? View.VISIBLE : View.GONE);
     }
 
-    private void showAddBudgetDialog() {
+    private void showAddBudgetDialog(Budget existingBudget) {
         DialogAddBudgetBinding dialogBinding = DialogAddBudgetBinding.inflate(getLayoutInflater());
 
+        // Setup Category Dropdown
         String[] categories = getResources().getStringArray(R.array.expense_categories);
         ArrayAdapter<String> categoryAdapter = new ArrayAdapter<>(
-                this, android.R.layout.simple_list_item_1, categories);
+                this,
+                android.R.layout.simple_dropdown_item_1line,
+                categories
+        );
         dialogBinding.inputCategory.setAdapter(categoryAdapter);
 
-        new AlertDialog.Builder(this)
-                .setTitle("Add Budget")
+        // Make dropdown show on click
+        dialogBinding.inputCategory.setOnClickListener(v -> dialogBinding.inputCategory.showDropDown());
+
+        // Show dropdown when focused
+        dialogBinding.inputCategory.setOnFocusChangeListener((v, hasFocus) -> {
+            if (hasFocus) {
+                dialogBinding.inputCategory.showDropDown();
+            }
+        });
+
+        boolean isEdit = existingBudget != null;
+        if (isEdit) {
+            dialogBinding.inputCategory.setText(existingBudget.getCategory(), false);
+            dialogBinding.inputAmount.setText(String.valueOf(existingBudget.getAmount()));
+        }
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(isEdit ? "Edit Budget" : "Add Budget")
                 .setView(dialogBinding.getRoot())
-                .setPositiveButton("Save", (dialog, which) -> {
-                    String category = dialogBinding.inputCategory.getText() != null 
-                            ? dialogBinding.inputCategory.getText().toString().trim() 
-                            : "";
-                    String amountStr = dialogBinding.inputAmount.getText() != null 
-                            ? dialogBinding.inputAmount.getText().toString().trim() 
-                            : "";
-
-                    if (TextUtils.isEmpty(category)) {
-                        Toast.makeText(this, "Select a category", Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-
-                    if (TextUtils.isEmpty(amountStr)) {
-                        Toast.makeText(this, "Enter an amount", Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-
-                    try {
-                        double amount = Double.parseDouble(amountStr);
-                        if (amount <= 0) {
-                            Toast.makeText(this, "Amount must be greater than 0", Toast.LENGTH_SHORT).show();
-                            return;
-                        }
-                        saveBudget(category, amount);
-                    } catch (NumberFormatException e) {
-                        Toast.makeText(this, "Invalid amount", Toast.LENGTH_SHORT).show();
-                    }
-                })
+                .setPositiveButton("Save", null) // Set to null first
                 .setNegativeButton("Cancel", null)
-                .show();
+                .create();
+
+        dialog.show();
+
+        // Override positive button to prevent auto-dismiss
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String category = dialogBinding.inputCategory.getText() != null
+                    ? dialogBinding.inputCategory.getText().toString().trim()
+                    : "";
+            String amountStr = dialogBinding.inputAmount.getText() != null
+                    ? dialogBinding.inputAmount.getText().toString().trim()
+                    : "";
+
+            if (TextUtils.isEmpty(category)) {
+                dialogBinding.inputCategory.setError("Please select a category");
+                dialogBinding.inputCategory.requestFocus();
+                Toast.makeText(this, "Please select a category", Toast.LENGTH_SHORT).show();
+                return;
+            }
+
+            if (TextUtils.isEmpty(amountStr)) {
+                dialogBinding.inputAmount.setError("Please enter an amount");
+                dialogBinding.inputAmount.requestFocus();
+                Toast.makeText(this, "Please enter an amount", Toast.LENGTH_SHORT).show();
+                return;
+            }
+
+            try {
+                double amount = Double.parseDouble(amountStr);
+                if (amount <= 0) {
+                    dialogBinding.inputAmount.setError("Amount must be greater than 0");
+                    dialogBinding.inputAmount.requestFocus();
+                    Toast.makeText(this, "Amount must be greater than 0", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+
+                if (isEdit) {
+                    updateBudget(existingBudget.getId(), category, amount);
+                } else {
+                    saveBudget(category, amount);
+                }
+
+                dialog.dismiss(); // Dismiss only if validation passes
+            } catch (NumberFormatException e) {
+                dialogBinding.inputAmount.setError("Invalid amount");
+                dialogBinding.inputAmount.requestFocus();
+                Toast.makeText(this, "Invalid amount", Toast.LENGTH_SHORT).show();
+            }
+        });
     }
 
     private void saveBudget(String category, double amount) {
@@ -264,9 +310,26 @@ public class BudgetActivity extends AppCompatActivity {
         Budget budget = new Budget(budgetId, category, amount, 0);
         budgetRef.child(budgetId).setValue(budget)
                 .addOnSuccessListener(aVoid ->
-                        Toast.makeText(this, "Budget added", Toast.LENGTH_SHORT).show())
+                        Toast.makeText(this, "Budget added successfully!", Toast.LENGTH_SHORT).show())
                 .addOnFailureListener(e ->
                         Toast.makeText(this, "Failed to add budget: " + e.getMessage(), Toast.LENGTH_SHORT).show());
+    }
+
+    private void updateBudget(String budgetId, String category, double amount) {
+        if (budgetId == null) {
+            Toast.makeText(this, "Invalid budget ID", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        Map<String, Object> updates = new HashMap<>();
+        updates.put("category", category);
+        updates.put("amount", amount);
+
+        budgetRef.child(budgetId).updateChildren(updates)
+                .addOnSuccessListener(aVoid ->
+                        Toast.makeText(this, "Budget updated successfully!", Toast.LENGTH_SHORT).show())
+                .addOnFailureListener(e ->
+                        Toast.makeText(this, "Failed to update budget: " + e.getMessage(), Toast.LENGTH_SHORT).show());
     }
 
     private void deleteBudget(Budget budget) {
@@ -276,11 +339,11 @@ public class BudgetActivity extends AppCompatActivity {
 
         new AlertDialog.Builder(this)
                 .setTitle("Delete Budget")
-                .setMessage("Are you sure you want to delete this budget?")
+                .setMessage("Are you sure you want to delete this budget for " + budget.getCategory() + "?")
                 .setPositiveButton("Delete", (dialog, which) -> {
                     budgetRef.child(budget.getId()).removeValue()
                             .addOnSuccessListener(aVoid ->
-                                    Toast.makeText(this, "Budget deleted", Toast.LENGTH_SHORT).show())
+                                    Toast.makeText(this, "Budget deleted successfully!", Toast.LENGTH_SHORT).show())
                             .addOnFailureListener(e ->
                                     Toast.makeText(this, "Failed to delete: " + e.getMessage(), Toast.LENGTH_SHORT).show());
                 })

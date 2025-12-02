@@ -38,7 +38,7 @@ public class StatisticsActivity extends AppCompatActivity {
     private ActivityStatisticsBinding binding;
     private DatabaseReference expensesRef;
     private final List<Expense> allExpenses = new ArrayList<>();
-    private final NumberFormat currencyFormat = NumberFormat.getCurrencyInstance(Locale.getDefault());
+    private final NumberFormat currencyFormat = NumberFormat.getCurrencyInstance(new Locale("en", "PH"));
     private String selectedPeriod = "This Month";
 
     @Override
@@ -154,7 +154,7 @@ public class StatisticsActivity extends AppCompatActivity {
         double balance = totalIncome - totalExpense;
         double savingsRate = totalIncome > 0 ? (balance / totalIncome) * 100 : 0;
 
-        // Update UI
+        // Update UI with Peso format
         binding.textTotalIncome.setText(currencyFormat.format(totalIncome));
         binding.textTotalExpense.setText(currencyFormat.format(totalExpense));
         binding.textBalance.setText(currencyFormat.format(balance));

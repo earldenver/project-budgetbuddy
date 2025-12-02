@@ -3,178 +3,313 @@ package com.example.budgetbuddy;
 import android.app.DatePickerDialog;
 import android.os.Bundle;
 import android.text.TextUtils;
+import android.view.MenuItem;
+import android.view.View;
 import android.widget.ArrayAdapter;
-import android.widget.AutoCompleteTextView;
-import android.widget.Button;
-import android.widget.EditText;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
 import android.widget.Toast;
 
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 
+import com.example.budgetbuddy.databinding.ActivityExpenseFormBinding;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.database.DatabaseReference;
 import com.google.firebase.database.FirebaseDatabase;
 
+import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Locale;
 
 public class ExpenseFormActivity extends AppCompatActivity {
-    private EditText etTitle, etAmount, etNotes, etDate;
-    private AutoCompleteTextView etCategory, etAccount;
-    private RadioGroup radioGroupType;
-    private RadioButton radioIncome, radioExpense;
-    private Button btnSave;
+    private ActivityExpenseFormBinding binding;
     private DatabaseReference expensesRef;
-    private String mode = "create";
     private String expenseId;
+    private boolean isEdit = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_expense_form);
+        binding = ActivityExpenseFormBinding.inflate(getLayoutInflater());
+        setContentView(binding.getRoot());
 
-        etTitle = findViewById(R.id.formTitle);
-        etAmount = findViewById(R.id.formAmount);
-        etCategory = findViewById(R.id.formCategory);
-        etAccount = findViewById(R.id.formAccount);
-        etNotes = findViewById(R.id.formNotes);
-        etDate = findViewById(R.id.formDate);
-        radioGroupType = findViewById(R.id.radioGroupType);
-        radioIncome = findViewById(R.id.radioIncome);
-        radioExpense = findViewById(R.id.radioExpense);
-        btnSave = findViewById(R.id.btnSaveExpense);
+        // Setup Toolbar with Back Button
+        setSupportActionBar(binding.toolbar);
+        if (getSupportActionBar() != null) {
+            getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+            getSupportActionBar().setDisplayShowHomeEnabled(true);
+            getSupportActionBar().setTitle("Add Transaction");
+        }
 
+        // Check if user is authenticated
         if (FirebaseAuth.getInstance().getCurrentUser() == null) {
             finish();
             return;
         }
+
         String uid = FirebaseAuth.getInstance().getCurrentUser().getUid();
         expensesRef = FirebaseDatabase.getInstance().getReference("users").child(uid).child("expenses");
 
-        // Setup category dropdown
-        String[] categories = getResources().getStringArray(R.array.expense_categories);
-        ArrayAdapter<String> categoryAdapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, categories);
-        etCategory.setAdapter(categoryAdapter);
+        // Set default type to Expense
+        binding.radioExpense.setChecked(true);
 
-        // Setup account dropdown
-        String[] accounts = getResources().getStringArray(R.array.accounts);
-        ArrayAdapter<String> accountAdapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, accounts);
-        etAccount.setAdapter(accountAdapter);
+        // Setup Category Dropdown
+        setupCategoryDropdown();
 
-        etDate.setOnClickListener(v -> {
-            final Calendar c = Calendar.getInstance();
-            int year = c.get(Calendar.YEAR);
-            int month = c.get(Calendar.MONTH);
-            int day = c.get(Calendar.DAY_OF_MONTH);
-            DatePickerDialog dpd = new DatePickerDialog(ExpenseFormActivity.this,
-                    (view, y, m, d) -> etDate.setText(String.format(Locale.getDefault(), "%02d/%02d/%04d", m + 1, d, y)),
-                    year, month, day);
-            dpd.show();
+        // Setup Account Dropdown
+        setupAccountDropdown();
+
+        // Set today's date as default
+        Calendar cal = Calendar.getInstance();
+        SimpleDateFormat dateFormat = new SimpleDateFormat("MM/dd/yyyy", Locale.getDefault());
+        binding.formDate.setText(dateFormat.format(cal.getTime()));
+
+        // Date picker
+        binding.formDate.setOnClickListener(v -> showDatePicker());
+
+        // Listen to type changes to update category list
+        binding.radioGroupType.setOnCheckedChangeListener((group, checkedId) -> {
+            if (checkedId == R.id.radioIncome) {
+                setupIncomeCategoryDropdown();
+            } else {
+                setupCategoryDropdown();
+            }
         });
 
-        // Set default date to today
-        if (etDate.getText().toString().isEmpty()) {
-            Calendar cal = Calendar.getInstance();
-            etDate.setText(String.format(Locale.getDefault(), "%02d/%02d/%04d", 
-                    cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH), cal.get(Calendar.YEAR)));
-        }
-
-        // Set default account
-        if (etAccount.getText().toString().isEmpty()) {
-            etAccount.setText("Cash", false);
-        }
-
-        // Set default type
-        radioExpense.setChecked(true);
-
-        if ("edit".equals(getIntent().getStringExtra("mode"))) {
-            mode = "edit";
-            expenseId = getIntent().getStringExtra("expenseId");
-            etTitle.setText(getIntent().getStringExtra("title"));
-            double amount = getIntent().getDoubleExtra("amount", 0.0);
-            etAmount.setText(String.valueOf(amount));
-            etCategory.setText(getIntent().getStringExtra("category"), false);
-            etDate.setText(getIntent().getStringExtra("date"));
-            etNotes.setText(getIntent().getStringExtra("notes"));
-            
-            String type = getIntent().getStringExtra("type");
-            if (Expense.TYPE_INCOME.equals(type)) {
-                radioIncome.setChecked(true);
-            } else {
-                radioExpense.setChecked(true);
+        // Check if edit mode
+        String mode = getIntent().getStringExtra("mode");
+        if ("edit".equals(mode)) {
+            isEdit = true;
+            if (getSupportActionBar() != null) {
+                getSupportActionBar().setTitle("Edit Transaction");
             }
-            
-            String account = getIntent().getStringExtra("account");
-            if (account != null) {
-                etAccount.setText(account, false);
-            }
-            
-            btnSave.setText("Update");
+            loadExpenseData();
         }
 
-        btnSave.setOnClickListener(v -> saveExpense());
+        binding.btnSaveExpense.setOnClickListener(v -> saveExpense());
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(@NonNull MenuItem item) {
+        // Handle back button click
+        if (item.getItemId() == android.R.id.home) {
+            onBackPressed();
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
+    }
+
+    @Override
+    public void onBackPressed() {
+        // You can add a confirmation dialog here if needed
+        super.onBackPressed();
+        finish();
+    }
+
+    private void setupCategoryDropdown() {
+        String[] categories = getResources().getStringArray(R.array.expense_categories);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                this,
+                android.R.layout.simple_dropdown_item_1line,
+                categories
+        );
+        binding.formCategory.setAdapter(adapter);
+
+        // Make it show dropdown on click
+        binding.formCategory.setOnClickListener(v -> binding.formCategory.showDropDown());
+
+        // Show dropdown when focused
+        binding.formCategory.setOnFocusChangeListener((v, hasFocus) -> {
+            if (hasFocus) {
+                binding.formCategory.showDropDown();
+            }
+        });
+    }
+
+    private void setupIncomeCategoryDropdown() {
+        String[] incomeCategories = getResources().getStringArray(R.array.income_categories);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                this,
+                android.R.layout.simple_dropdown_item_1line,
+                incomeCategories
+        );
+        binding.formCategory.setAdapter(adapter);
+        binding.formCategory.setText("", false); // Clear previous selection
+
+        // Make it show dropdown on click
+        binding.formCategory.setOnClickListener(v -> binding.formCategory.showDropDown());
+
+        // Show dropdown when focused
+        binding.formCategory.setOnFocusChangeListener((v, hasFocus) -> {
+            if (hasFocus) {
+                binding.formCategory.showDropDown();
+            }
+        });
+    }
+
+    private void setupAccountDropdown() {
+        String[] accounts = getResources().getStringArray(R.array.accounts);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                this,
+                android.R.layout.simple_dropdown_item_1line,
+                accounts
+        );
+        binding.formAccount.setAdapter(adapter);
+        binding.formAccount.setText("Cash", false); // Set default
+
+        // Make it show dropdown on click
+        binding.formAccount.setOnClickListener(v -> binding.formAccount.showDropDown());
+
+        // Show dropdown when focused
+        binding.formAccount.setOnFocusChangeListener((v, hasFocus) -> {
+            if (hasFocus) {
+                binding.formAccount.showDropDown();
+            }
+        });
+    }
+
+    private void showDatePicker() {
+        Calendar calendar = Calendar.getInstance();
+
+        // Parse current date if exists
+        String currentDate = binding.formDate.getText() != null ? binding.formDate.getText().toString() : "";
+        if (!currentDate.isEmpty()) {
+            try {
+                SimpleDateFormat dateFormat = new SimpleDateFormat("MM/dd/yyyy", Locale.getDefault());
+                calendar.setTime(dateFormat.parse(currentDate));
+            } catch (Exception e) {
+                // Use current date if parsing fails
+            }
+        }
+
+        new DatePickerDialog(
+                this,
+                (view, year, month, day) -> {
+                    binding.formDate.setText((month + 1) + "/" + day + "/" + year);
+                },
+                calendar.get(Calendar.YEAR),
+                calendar.get(Calendar.MONTH),
+                calendar.get(Calendar.DAY_OF_MONTH)
+        ).show();
+    }
+
+    private void loadExpenseData() {
+        expenseId = getIntent().getStringExtra("expenseId");
+        String title = getIntent().getStringExtra("title");
+        double amount = getIntent().getDoubleExtra("amount", 0.0);
+        String category = getIntent().getStringExtra("category");
+        String date = getIntent().getStringExtra("date");
+        String notes = getIntent().getStringExtra("notes");
+        String type = getIntent().getStringExtra("type");
+        String account = getIntent().getStringExtra("account");
+
+        binding.formTitle.setText(title);
+        binding.formAmount.setText(String.valueOf(amount));
+        binding.formCategory.setText(category, false);
+        binding.formDate.setText(date);
+        binding.formNotes.setText(notes != null ? notes : "");
+        binding.formAccount.setText(account != null ? account : "Cash", false);
+
+        if (Expense.TYPE_INCOME.equals(type)) {
+            binding.radioIncome.setChecked(true);
+            setupIncomeCategoryDropdown();
+            binding.formCategory.setText(category, false);
+        } else {
+            binding.radioExpense.setChecked(true);
+            setupCategoryDropdown();
+            binding.formCategory.setText(category, false);
+        }
     }
 
     private void saveExpense() {
-        String title = etTitle.getText().toString().trim();
-        String amountStr = etAmount.getText().toString().trim();
-        String category = etCategory.getText().toString().trim();
-        String account = etAccount.getText().toString().trim();
-        String date = etDate.getText().toString().trim();
-        String notes = etNotes.getText().toString().trim();
-        String type = radioIncome.isChecked() ? Expense.TYPE_INCOME : Expense.TYPE_EXPENSE;
+        String title = binding.formTitle.getText() != null ? binding.formTitle.getText().toString().trim() : "";
+        String amountStr = binding.formAmount.getText() != null ? binding.formAmount.getText().toString().trim() : "";
+        String category = binding.formCategory.getText() != null ? binding.formCategory.getText().toString().trim() : "";
+        String date = binding.formDate.getText() != null ? binding.formDate.getText().toString().trim() : "";
+        String notes = binding.formNotes.getText() != null ? binding.formNotes.getText().toString().trim() : "";
+        String account = binding.formAccount.getText() != null ? binding.formAccount.getText().toString().trim() : "Cash";
+        String type = binding.radioIncome.isChecked() ? Expense.TYPE_INCOME : Expense.TYPE_EXPENSE;
 
-        if (TextUtils.isEmpty(title)) { 
-            etTitle.setError("Title required"); 
-            return; 
+        // Validation
+        if (TextUtils.isEmpty(title)) {
+            binding.formTitle.setError("Title is required");
+            binding.formTitle.requestFocus();
+            return;
         }
-        if (TextUtils.isEmpty(amountStr)) { 
-            etAmount.setError("Amount required"); 
-            return; 
+
+        if (TextUtils.isEmpty(amountStr)) {
+            binding.formAmount.setError("Amount is required");
+            binding.formAmount.requestFocus();
+            return;
         }
-        double amount;
-        try { 
-            amount = Double.parseDouble(amountStr); 
-        } catch (NumberFormatException ex) { 
-            etAmount.setError("Invalid amount"); 
-            return; 
-        }
+
         if (TextUtils.isEmpty(category)) {
-            etCategory.setError("Category required");
+            binding.formCategory.setError("Category is required");
+            binding.formCategory.requestFocus();
+            Toast.makeText(this, "Please select a category", Toast.LENGTH_SHORT).show();
             return;
-        }
-        if (TextUtils.isEmpty(account)) {
-            etAccount.setError("Account required");
-            return;
-        }
-        if (TextUtils.isEmpty(date)) { 
-            etDate.setError("Date required"); 
-            return; 
         }
 
-        if ("create".equals(mode)) {
-            String id = expensesRef.push().getKey();
-            Expense e = new Expense(id, title, category, amount, date, notes, type, account);
-            expensesRef.child(id).setValue(e).addOnCompleteListener(task -> {
-                if (task.isSuccessful()) {
-                    Toast.makeText(ExpenseFormActivity.this, "Transaction saved", Toast.LENGTH_SHORT).show();
-                    finish();
-                } else {
-                    Toast.makeText(ExpenseFormActivity.this, "Failed: " + task.getException().getMessage(), Toast.LENGTH_LONG).show();
-                }
-            });
+        if (TextUtils.isEmpty(date)) {
+            Toast.makeText(this, "Please select a date", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        if (TextUtils.isEmpty(account)) {
+            binding.formAccount.setError("Account is required");
+            binding.formAccount.requestFocus();
+            Toast.makeText(this, "Please select an account", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        double amount;
+        try {
+            amount = Double.parseDouble(amountStr);
+            if (amount <= 0) {
+                binding.formAmount.setError("Amount must be greater than 0");
+                binding.formAmount.requestFocus();
+                return;
+            }
+        } catch (NumberFormatException e) {
+            binding.formAmount.setError("Invalid amount");
+            binding.formAmount.requestFocus();
+            return;
+        }
+
+        // Disable button to prevent double submission
+        binding.btnSaveExpense.setEnabled(false);
+
+        // Save to Firebase
+        if (isEdit && expenseId != null) {
+            // Update existing expense
+            Expense expense = new Expense(expenseId, title, category, amount, date, notes, type, account);
+            expensesRef.child(expenseId).setValue(expense)
+                    .addOnSuccessListener(aVoid -> {
+                        Toast.makeText(this, "Transaction updated!", Toast.LENGTH_SHORT).show();
+                        finish();
+                    })
+                    .addOnFailureListener(e -> {
+                        binding.btnSaveExpense.setEnabled(true);
+                        Toast.makeText(this, "Failed to update: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                    });
         } else {
-            Expense e = new Expense(expenseId, title, category, amount, date, notes, type, account);
-            expensesRef.child(expenseId).setValue(e).addOnCompleteListener(task -> {
-                if (task.isSuccessful()) {
-                    Toast.makeText(ExpenseFormActivity.this, "Transaction updated", Toast.LENGTH_SHORT).show();
-                    finish();
-                } else {
-                    Toast.makeText(ExpenseFormActivity.this, "Failed: " + task.getException().getMessage(), Toast.LENGTH_LONG).show();
-                }
-            });
+            // Create new expense
+            String id = expensesRef.push().getKey();
+            if (id == null) {
+                binding.btnSaveExpense.setEnabled(true);
+                Toast.makeText(this, "Failed to create transaction", Toast.LENGTH_SHORT).show();
+                return;
+            }
+
+            Expense expense = new Expense(id, title, category, amount, date, notes, type, account);
+            expensesRef.child(id).setValue(expense)
+                    .addOnSuccessListener(aVoid -> {
+                        Toast.makeText(this, "Transaction added!", Toast.LENGTH_SHORT).show();
+                        finish();
+                    })
+                    .addOnFailureListener(e -> {
+                        binding.btnSaveExpense.setEnabled(true);
+                        Toast.makeText(this, "Failed to add: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                    });
         }
     }
 }

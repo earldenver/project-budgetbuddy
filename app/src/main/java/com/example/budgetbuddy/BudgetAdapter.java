@@ -16,15 +16,24 @@ import java.util.Locale;
 public class BudgetAdapter extends RecyclerView.Adapter<BudgetAdapter.BudgetViewHolder> {
 
     private final List<Budget> budgets = new ArrayList<>();
-    private final NumberFormat currencyFormat = NumberFormat.getCurrencyInstance(Locale.getDefault());
+    private final NumberFormat currencyFormat = NumberFormat.getCurrencyInstance(new Locale("en", "PH"));
     private DeleteListener deleteListener;
+    private EditListener editListener;
 
     public interface DeleteListener {
         void onDelete(Budget budget);
     }
 
+    public interface EditListener {
+        void onEdit(Budget budget);
+    }
+
     public void setDeleteListener(DeleteListener listener) {
         this.deleteListener = listener;
+    }
+
+    public void setEditListener(EditListener listener) {
+        this.editListener = listener;
     }
 
     public void submitList(List<Budget> data) {
@@ -85,6 +94,12 @@ public class BudgetAdapter extends RecyclerView.Adapter<BudgetAdapter.BudgetView
             binding.progressBudget.getProgressDrawable().setColorFilter(
                     color, android.graphics.PorterDuff.Mode.SRC_IN);
             binding.textPercentage.setTextColor(color);
+
+            binding.buttonEdit.setOnClickListener(v -> {
+                if (editListener != null) {
+                    editListener.onEdit(budget);
+                }
+            });
 
             binding.buttonDelete.setOnClickListener(v -> {
                 if (deleteListener != null) {
